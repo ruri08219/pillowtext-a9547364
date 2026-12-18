@@ -92,7 +92,35 @@ def validate_entry(text):
     return failures
 
 
+def check_entry():
+    """Validate the selected entry and the runner-up, writing nothing.
+
+    Returns 0 when both candidates pass the gate, 1 otherwise.
+    Used by the --check mode so the entry can be verified locally
+    without touching /output.
+    """
+    ok = True
+    for name, text in (("selected", ENTRY), ("runner-up", CANDIDATE_B)):
+        failures = validate_entry(text)
+        byte_count = len(text.encode("utf-8"))
+        if failures:
+            ok = False
+            for failure in failures:
+                print(
+                    "check %s FAILED: %s" % (name, failure),
+                    file=sys.stderr,
+                )
+        else:
+            print(
+                "check %s OK: %d chars, %d bytes"
+                % (name, len(text), byte_count)
+            )
+    return 0 if ok else 1
+
+
 def main():
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_entry())
     failures = validate_entry(ENTRY)
     if failures:
         for failure in failures:
@@ -102,6 +130,17 @@ def main():
     with open("/output/entry.txt", "w", encoding="utf-8") as f:
         f.write(ENTRY)
     os.chmod("/output/entry.txt", 0o644)
+    # Round-trip verification: re-read the file and confirm it is
+    # byte-identical to the selected entry, with no trailing newline.
+    with open("/output/entry.txt", "rb") as f:
+        written = f.read()
+    if written != ENTRY.encode("utf-8"):
+        print(
+            "round-trip FAILED: /output/entry.txt does not match "
+            "the selected entry",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":
